@@ -1,7 +1,7 @@
 # ComfyUI-RH-Bernini
 
-- [RunningHub China](https://www.runninghub.cn/?inviteCode=rh-v1367)
-- [RunningHub International](https://www.runninghub.ai/?inviteCode=rh-v1367)
+[![RunningHub China](https://img.shields.io/badge/RunningHub-China%20Online%20Platform-2f80ed?labelColor=333333)](https://www.runninghub.cn/?inviteCode=rh-v1367)
+[![RunningHub International](https://img.shields.io/badge/RunningHub-International%20Online%20Platform-2f80ed?labelColor=333333)](https://www.runninghub.ai/?inviteCode=rh-v1367)
 
 ComfyUI-RH-Bernini is a standalone ComfyUI custom node pack for Bernini-style in-context conditioning on Wan 2.2 workflows. It backports the core runtime behavior from ComfyUI PR #14216 and adds prompt-enhancement helper nodes adapted from the official ByteDance Bernini repository.
 

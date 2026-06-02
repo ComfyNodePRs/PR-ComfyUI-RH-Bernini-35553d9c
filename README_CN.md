@@ -1,7 +1,7 @@
 # ComfyUI-RH-Bernini
 
-- [RunningHub 中国站](https://www.runninghub.cn/?inviteCode=rh-v1367)
-- [RunningHub 国际站](https://www.runninghub.ai/?inviteCode=rh-v1367)
+[![RunningHub 中国站](https://img.shields.io/badge/RunningHub-%E4%B8%AD%E5%9B%BD%E7%AB%99%20Online%20Platform-2f80ed?labelColor=333333)](https://www.runninghub.cn/?inviteCode=rh-v1367)
+[![RunningHub 国际站](https://img.shields.io/badge/RunningHub-%E5%9B%BD%E9%99%85%E7%AB%99%20Online%20Platform-2f80ed?labelColor=333333)](https://www.runninghub.ai/?inviteCode=rh-v1367)
 
 ComfyUI-RH-Bernini 是一个面向 Wan 2.2 工作流的 ComfyUI 自定义节点包，用于 Bernini 风格的 in-context conditioning。它回迁了 ComfyUI PR #14216 的核心运行时逻辑，并加入从 ByteDance 官方 Bernini 仓库适配来的提示词增强辅助节点。
 
