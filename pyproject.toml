@@ -1,0 +1,14 @@
+[project]
+name = "comfyui-bernini"
+description = "Bernini in-context conditioning for Wan 2.2 (ComfyUI PR #14216 backport)"
+version = "0.1.0"
+license = { text = "GPL-3.0" }
+requires-python = ">=3.10"
+
+[project.urls]
+Repository = "https://github.com/Comfy-Org/ComfyUI/pull/14216"
+
+[tool.comfy]
+PublisherId = ""
+DisplayName = "ComfyUI-Bernini"
+Icon = ""

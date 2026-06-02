@@ -1,0 +1,285 @@
+import torch
+from typing_extensions import override
+
+import comfy.model_management
+import comfy.utils
+import node_helpers
+from comfy_api.latest import ComfyExtension, io
+
+from .prompt_enhancer import build_llm_prompt, build_prompt_request, get_system_prompt_for_task, parse_prompt_response
+
+
+def _resize_long_edge(image, max_size, stride=16):
+    """Resize (preserve aspect) so the long edge <= max_size, snapped to `stride`."""
+    h, w = image.shape[1], image.shape[2]
+    scale = min(max_size / max(h, w), 1.0)
+    nh = max(stride, round(h * scale / stride) * stride)
+    nw = max(stride, round(w * scale / stride) * stride)
+    return comfy.utils.common_upscale(image[:, :, :, :3].movedim(-1, 1), nw, nh, "area", "disabled").movedim(1, -1)
+
+
+def _build_bernini_context(vae, length, width, height, source_video=None, reference_video=None, reference_images=None, ref_max_size=848):
+    context = {}
+    if source_video is not None:
+        vid = comfy.utils.common_upscale(
+            source_video[:length, :, :, :3].movedim(-1, 1), width, height, "area", "center"
+        ).movedim(1, -1)
+        context["video"] = vae.encode(vid[:, :, :, :3])
+
+    refs = []
+    if reference_video is not None:
+        ref_vid = _resize_long_edge(reference_video[:length], ref_max_size)
+        refs.append(vae.encode(ref_vid[:, :, :, :3]))
+
+    if reference_images is not None:
+        for i in range(reference_images.shape[0]):
+            img = _resize_long_edge(reference_images[i : i + 1], ref_max_size)
+            refs.append(vae.encode(img[:, :, :, :3]))
+
+    context["refs"] = refs
+    return context
+
+
+class BerniniConditioning(io.ComfyNode):
+    """Bernini in-context conditioning for a Wan2.2-A14B model.
+
+    Attaches the VAE-encoded source video / reference images to the conditioning
+    an ordered list of clean latents (source video first, then each reference image),
+    which the Wan model appends as extra tokens with per-stream source_id rope.
+
+    The task is inferred from which inputs are connected:
+    (nothing) -> t2v
+    source_video -> v2v
+    source_video + ref images -> rv2v
+    ref images only -> r2v (each kept at native aspect)
+    source_video + ref_video -> video insertion / "ads2v"
+
+    source_video is the edit base / canvas (resized to width x height).
+    reference_video is moving content to composite in (e.g. a clip to play on a
+    screen), kept at its native aspect like the reference images. Streams are
+    ordered source_video, reference_video, then reference_images -> source_id
+    1, 2, 3... matching the reference repo's [base, content, refs].
+    """
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="BerniniConditioning",
+            display_name="Bernini Conditioning",
+            category="conditioning/video_models",
+            description=(
+                "Conditioning node for Bernini in-context video/image conditioning. "
+                "Attach source video and/or reference images to the positive/negative conditioning, "
+                "which the Wan model will append as extra tokens with per-stream source_id rope."
+            ),
+            inputs=[
+                io.Conditioning.Input("positive"),
+                io.Conditioning.Input("negative"),
+                io.Vae.Input("vae"),
+                io.Int.Input("width", default=832, min=16, max=8192, step=16),
+                io.Int.Input("height", default=480, min=16, max=8192, step=16),
+                io.Int.Input("length", default=81, min=1, max=8192, step=4),
+                io.Int.Input("batch_size", default=1, min=1, max=4096),
+                io.Image.Input(
+                    "source_video",
+                    optional=True,
+                    tooltip=(
+                        "Source video to edit/restyle (task v2v or rv2v). "
+                        "Resized to width/height and trimmed to length. Acts as the edit base / canvas."
+                    ),
+                ),
+                io.Image.Input(
+                    "reference_video",
+                    optional=True,
+                    tooltip=(
+                        "Moving content to composite into the source video (video insertion / ads2v), "
+                        "e.g. a clip to play on a screen. Kept at native aspect (long edge capped at ref_max_size), "
+                        "trimmed to length."
+                    ),
+                ),
+                io.Image.Input(
+                    "reference_images",
+                    optional=True,
+                    tooltip=(
+                        "Reference image(s) injected as in-context tokens (task r2v or rv2v). "
+                        "Each is kept at its native aspect ratio, long edge capped at ref_max_size."
+                    ),
+                ),
+                io.Int.Input("ref_max_size", default=848, min=16, max=8192, step=16, optional=True),
+            ],
+            outputs=[
+                io.Conditioning.Output(display_name="positive"),
+                io.Conditioning.Output(display_name="negative"),
+                io.Latent.Output(display_name="latent"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        positive,
+        negative,
+        vae,
+        width,
+        height,
+        length,
+        batch_size,
+        source_video=None,
+        reference_video=None,
+        reference_images=None,
+        ref_max_size=848,
+    ) -> io.NodeOutput:
+        latent = torch.zeros(
+            [batch_size, 16, ((length - 1) // 4) + 1, height // 8, width // 8],
+            device=comfy.model_management.intermediate_device(),
+        )
+
+        context_parts = _build_bernini_context(
+            vae,
+            length,
+            width,
+            height,
+            source_video=source_video,
+            reference_video=reference_video,
+            reference_images=reference_images,
+            ref_max_size=ref_max_size,
+        )
+        context = []
+        if "video" in context_parts:
+            context.append(context_parts["video"])
+        context.extend(context_parts["refs"])
+
+        if context:
+            positive = node_helpers.conditioning_set_values(positive, {"context_latents": context})
+            negative = node_helpers.conditioning_set_values(negative, {"context_latents": context})
+
+        return io.NodeOutput(positive, negative, {"samples": latent})
+
+
+class BerniniPromptEnhancer(io.ComfyNode):
+    """Build the official Bernini prompt-enhancement request for external API nodes."""
+
+    TASK_TYPES = [
+        "t2v",
+        "t2i",
+        "v2v",
+        "mv2v",
+        "i2i",
+        "i2v",
+        "r2v",
+        "r2i",
+        "rv2v",
+        "vrc2v",
+        "vi2v",
+        "ads2v",
+    ]
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="BerniniPromptEnhancer",
+            display_name="Bernini Prompt Enhancer",
+            category="conditioning/video_models",
+            description=(
+                "Build the official task-aware Bernini prompt-enhancement instructions. "
+                "Connect llm_prompt to a generic LLM node, then parse its response."
+            ),
+            inputs=[
+                io.String.Input("prompt", multiline=True, default="", placeholder="Original Bernini prompt"),
+                io.Combo.Input("task_type", options=cls.TASK_TYPES, default="v2v"),
+                io.Int.Input("video_frames", default=3, min=1, max=8, advanced=True),
+                io.Image.Input(
+                    "source_video",
+                    optional=True,
+                    tooltip=(
+                        "Optional source video frames. Also connect the same frames to your external vision API node "
+                        "when the selected task needs visual context."
+                    ),
+                ),
+                io.Image.Input(
+                    "source_image",
+                    optional=True,
+                    tooltip="Optional source image. Also connect it to your external vision API node for i2i/i2v tasks.",
+                ),
+                io.Image.Input(
+                    "reference_images",
+                    optional=True,
+                    tooltip=(
+                        "Optional reference image batch. Also connect it to your external vision API node for "
+                        "r2v/r2i/rv2v/vrc2v/vi2v tasks."
+                    ),
+                ),
+            ],
+            outputs=[
+                io.String.Output(display_name="llm_prompt"),
+                io.String.Output(display_name="api_prompt"),
+                io.String.Output(display_name="system_prompt"),
+                io.String.Output(display_name="json_mode"),
+            ],
+        )
+
+    @classmethod
+    def execute(
+        cls,
+        prompt,
+        task_type,
+        video_frames=3,
+        source_video=None,
+        source_image=None,
+        reference_images=None,
+    ) -> io.NodeOutput:
+        prompt = (prompt or "").strip()
+        if not prompt:
+            system_prompt = get_system_prompt_for_task(task_type)
+            return io.NodeOutput("", "", system_prompt, "false")
+
+        system_prompt, api_prompt, json_mode = build_prompt_request(
+            task_type,
+            prompt,
+            video=source_video,
+            image=source_image,
+            images=reference_images,
+            video_frames=video_frames,
+        )
+        llm_prompt = build_llm_prompt(system_prompt, api_prompt, json_mode=json_mode)
+        return io.NodeOutput(llm_prompt, api_prompt, system_prompt, "true" if json_mode else "false")
+
+
+class BerniniPromptResultParser(io.ComfyNode):
+    """Parse an external API node response into the final enhanced Bernini prompt."""
+
+    @classmethod
+    def define_schema(cls):
+        return io.Schema(
+            node_id="BerniniPromptResultParser",
+            display_name="Bernini Prompt Result Parser",
+            category="conditioning/video_models",
+            description="Parse the response from an external API node into a final Bernini prompt.",
+            inputs=[
+                io.String.Input("api_response", multiline=True, default="", force_input=True),
+                io.String.Input("original_prompt", multiline=True, default="", advanced=True),
+                io.String.Input("json_mode", default="false", advanced=True),
+            ],
+            outputs=[
+                io.String.Output(display_name="enhanced_prompt"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, api_response, original_prompt="", json_mode="false") -> io.NodeOutput:
+        json_mode = str(json_mode or "").strip().lower() in {"1", "true", "yes", "json"}
+        return io.NodeOutput(parse_prompt_response(api_response, original_prompt, json_mode=json_mode))
+
+
+class BerniniExtension(ComfyExtension):
+    @override
+    async def get_node_list(self) -> list[type[io.ComfyNode]]:
+        return [
+            BerniniConditioning,
+            BerniniPromptEnhancer,
+            BerniniPromptResultParser,
+        ]
+
+
+async def comfy_entrypoint() -> BerniniExtension:
+    return BerniniExtension()
