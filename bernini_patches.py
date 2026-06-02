@@ -92,7 +92,7 @@ def apply_bernini_patches() -> bool:
             if self.img_emb is not None:
                 context_clip = self.img_emb(clip_fea)
                 context = torch.concat([context_clip, context], dim=1)
-                context_img_len = clip_fea.shape[-2]
+            context_img_len = clip_fea.shape[-2]
 
         patches_replace = transformer_options.get("patches_replace", {})
         blocks_replace = patches_replace.get("dit", {})

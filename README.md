@@ -7,7 +7,7 @@ Use this to try Bernini **without** switching your whole ComfyUI install to kija
 ## What it does
 
 - **`BerniniConditioning`** — encodes source video / reference video / reference images into `context_latents` on positive & negative conditioning (same node as upstream `comfy_extras/nodes_bernini.py`).
-- **`BerniniPromptEnhancer`** — task-aware prompt-enhancement request builder adapted from the official ByteDance Bernini repository. It emits `api_prompt` / `system_prompt` for external API nodes.
+- **`BerniniPromptEnhancer`** — task-aware prompt-enhancement request builder adapted from the official ByteDance Bernini repository. It emits separate `system_prompt` / `user_prompt` outputs for external LLM nodes, plus a combined `llm_prompt` fallback.
 - **`BerniniPromptResultParser`** — parses an external API node response into the final enhanced Bernini prompt.
 - **Runtime patches** — applies the PR changes to `WanModel` (`comfy/ldm/wan/model.py`) and `WAN21` (`comfy/model_base.py`) at import time.
 
@@ -50,12 +50,12 @@ The official Bernini inference scripts recommend `--use_pe` for prompt enhanceme
 Recommended graph:
 
 1. Add **Bernini Prompt Enhancer**.
-2. Connect `llm_prompt` to your chosen API node's prompt input.
+2. Connect `system_prompt` to your LLM node's system input and `user_prompt` to its user/message input.
 3. For vision tasks, also connect the same `source_video` / `source_image` / `reference_images` to that API node.
 4. Connect the API node's text output to **Bernini Prompt Result Parser**.
 5. Use the parser's `enhanced_prompt` output as the prompt for text encoding.
 
-If your API node supports separate system/user messages, you may use `system_prompt` and `api_prompt` instead of the combined `llm_prompt`.
+If your API node only supports one prompt input, use the combined `llm_prompt` output instead. `api_prompt` is kept as the raw official user prompt for compatibility.
 
 For `r2v`, `r2i`, `rv2v`, and `vrc2v`, connect the enhancer's `json_mode` output to the parser's `json_mode` input. If your API node supports JSON response mode, enable it for those tasks.
 

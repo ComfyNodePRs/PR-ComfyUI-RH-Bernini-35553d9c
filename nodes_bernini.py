@@ -1,4 +1,5 @@
 import torch
+import re
 from typing_extensions import override
 
 import comfy.model_management
@@ -38,6 +39,33 @@ def _build_bernini_context(vae, length, width, height, source_video=None, refere
 
     context["refs"] = refs
     return context
+
+
+def _build_chat_prompts(system_prompt, api_prompt, original_prompt):
+    system_prompt = (system_prompt or "").strip()
+    api_prompt = (api_prompt or "").strip()
+    original_prompt = (original_prompt or "").strip()
+    if not api_prompt or api_prompt == original_prompt:
+        return system_prompt, original_prompt
+
+    text = api_prompt
+    match = re.search(
+        r"\n\s*(?P<label>Original (?:instruction|description)):\s*\n(?P<user>.*?)\s*$",
+        text,
+        flags=re.DOTALL,
+    )
+    if match:
+        return text[: match.start()].strip(), match.group("user").strip()
+
+    match = re.search(
+        r"(?m)^\s*-?\s*User's (?:raw instruction|editing instruction|instruction|prompt):\s*\"(?P<user>.*?)\"\s*$",
+        text,
+    )
+    if match:
+        cleaned = (text[: match.start()] + text[match.end() :]).strip()
+        return cleaned, match.group("user").strip()
+
+    return api_prompt, original_prompt
 
 
 class BerniniConditioning(io.ComfyNode):
@@ -211,9 +239,10 @@ class BerniniPromptEnhancer(io.ComfyNode):
                 ),
             ],
             outputs=[
+                io.String.Output(display_name="system_prompt"),
+                io.String.Output(display_name="user_prompt"),
                 io.String.Output(display_name="llm_prompt"),
                 io.String.Output(display_name="api_prompt"),
-                io.String.Output(display_name="system_prompt"),
                 io.String.Output(display_name="json_mode"),
             ],
         )
@@ -231,7 +260,7 @@ class BerniniPromptEnhancer(io.ComfyNode):
         prompt = (prompt or "").strip()
         if not prompt:
             system_prompt = get_system_prompt_for_task(task_type)
-            return io.NodeOutput("", "", system_prompt, "false")
+            return io.NodeOutput(system_prompt, "", "", "", "false")
 
         system_prompt, api_prompt, json_mode = build_prompt_request(
             task_type,
@@ -241,8 +270,15 @@ class BerniniPromptEnhancer(io.ComfyNode):
             images=reference_images,
             video_frames=video_frames,
         )
-        llm_prompt = build_llm_prompt(system_prompt, api_prompt, json_mode=json_mode)
-        return io.NodeOutput(llm_prompt, api_prompt, system_prompt, "true" if json_mode else "false")
+        chat_system_prompt, chat_user_prompt = _build_chat_prompts(system_prompt, api_prompt, prompt)
+        llm_prompt = build_llm_prompt(chat_system_prompt, chat_user_prompt, json_mode=json_mode)
+        return io.NodeOutput(
+            chat_system_prompt,
+            chat_user_prompt,
+            llm_prompt,
+            api_prompt,
+            "true" if json_mode else "false",
+        )
 
 
 class BerniniPromptResultParser(io.ComfyNode):
