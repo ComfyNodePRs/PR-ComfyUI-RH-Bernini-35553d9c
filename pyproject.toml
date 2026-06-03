@@ -1,19 +1,23 @@
 [project]
 name = "comfyui-rh-bernini"
 description = "ComfyUI-native Bernini in-context conditioning for Wan 2.2 with external LLM prompt-enhancement helpers."
-version = "0.1.0"
+version = "260603.10.26"
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
+authors = [{ name = "flybirdxx" }]
+maintainers = [{ name = "flybirdxx" }]
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/bytedance/Bernini"
+Repository = "https://github.com/gluttony-10/ComfyUI-RH-Bernini"
+Author = "https://github.com/flybirdxx"
+Upstream = "https://github.com/bytedance/Bernini"
 ComfyUI_PR = "https://github.com/Comfy-Org/ComfyUI/pull/14216"
 Models = "https://huggingface.co/ByteDance/Bernini"
 
 [tool.comfy]
-PublisherId = ""
+PublisherId = "gluttony10"
 DisplayName = "ComfyUI-RH-Bernini"
 Icon = ""
 includes = ["*.py", "README.md", "README_CN.md", "LICENSE", "requirements.txt", "examples/*.json"]

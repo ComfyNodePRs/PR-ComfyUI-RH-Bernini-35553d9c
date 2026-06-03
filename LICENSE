@@ -2,6 +2,8 @@ SPDX-License-Identifier: GPL-3.0-only
 
 ComfyUI-RH-Bernini
 
+Project author and maintainer: https://github.com/flybirdxx
+
 This custom node package is distributed under the GNU General Public
 License version 3.0 only because it backports and patches ComfyUI runtime
 code from ComfyUI pull request #14216.

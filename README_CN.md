@@ -7,6 +7,10 @@ ComfyUI-RH-Bernini 是一个面向 Wan 2.2 工作流的 ComfyUI 自定义节点�
 
 本插件不是 ByteDance Bernini 官方推理管线的完整转写。它用于 ComfyUI 原生 Wan 2.2 工作流，模型加载、文本编码、采样、高低噪调度和视频输出仍由现有 ComfyUI 节点完成。
 
+## 作者
+
+本自定义节点包作者与维护者为 [flybirdxx](https://github.com/flybirdxx)。
+
 ## 代码来源
 
 本插件代码 fork 并回迁自 [Comfy-Org/ComfyUI#14216](https://github.com/Comfy-Org/ComfyUI/pull/14216)。该 PR 为 ComfyUI 增加 Bernini in-context conditioning 支持；本插件中的运行时 patch 代码来源于该 PR，用于在目标 ComfyUI 运行环境尚未包含该 PR 时，以独立自定义节点包的方式使用。
@@ -95,6 +99,7 @@ API 格式示例位于 `examples/`。
 
 ## 来源与相关链接
 
+- 项目作者与维护者：https://github.com/flybirdxx
 - ByteDance Bernini 官方仓库：https://github.com/bytedance/Bernini
 - 代码 fork 与回迁来源，ComfyUI Bernini PR：https://github.com/Comfy-Org/ComfyUI/pull/14216
 - Kijai Bernini 分支：https://github.com/kijai/ComfyUI/tree/bernini

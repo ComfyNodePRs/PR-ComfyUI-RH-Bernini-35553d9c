@@ -101,13 +101,46 @@ class BerniniConditioning(io.ComfyNode):
                 "which the Wan model will append as extra tokens with per-stream source_id rope."
             ),
             inputs=[
-                io.Conditioning.Input("positive"),
-                io.Conditioning.Input("negative"),
-                io.Vae.Input("vae"),
-                io.Int.Input("width", default=832, min=16, max=8192, step=16),
-                io.Int.Input("height", default=480, min=16, max=8192, step=16),
-                io.Int.Input("length", default=81, min=1, max=8192, step=4),
-                io.Int.Input("batch_size", default=1, min=1, max=4096),
+                io.Conditioning.Input(
+                    "positive",
+                    tooltip="Positive conditioning from the Wan text encoder. The Bernini context latents are attached to this conditioning.",
+                ),
+                io.Conditioning.Input(
+                    "negative",
+                    tooltip="Negative conditioning from the Wan text encoder. The same Bernini context latents are attached for sampler compatibility.",
+                ),
+                io.Vae.Input("vae", tooltip="VAE used to encode source video and reference images into Wan latent space."),
+                io.Int.Input(
+                    "width",
+                    default=832,
+                    min=16,
+                    max=8192,
+                    step=16,
+                    tooltip="Output latent width in pixels. Source video is resized to this width.",
+                ),
+                io.Int.Input(
+                    "height",
+                    default=480,
+                    min=16,
+                    max=8192,
+                    step=16,
+                    tooltip="Output latent height in pixels. Source video is resized to this height.",
+                ),
+                io.Int.Input(
+                    "length",
+                    default=81,
+                    min=1,
+                    max=8192,
+                    step=4,
+                    tooltip="Number of video frames to generate or condition. Source/reference videos are trimmed to this length.",
+                ),
+                io.Int.Input(
+                    "batch_size",
+                    default=1,
+                    min=1,
+                    max=4096,
+                    tooltip="Number of latent samples to create for sampling.",
+                ),
                 io.Image.Input(
                     "source_video",
                     optional=True,
@@ -133,7 +166,15 @@ class BerniniConditioning(io.ComfyNode):
                         "Each is kept at its native aspect ratio, long edge capped at ref_max_size."
                     ),
                 ),
-                io.Int.Input("ref_max_size", default=848, min=16, max=8192, step=16, optional=True),
+                io.Int.Input(
+                    "ref_max_size",
+                    default=848,
+                    min=16,
+                    max=8192,
+                    step=16,
+                    optional=True,
+                    tooltip="Maximum long edge for reference video and reference images. References keep aspect ratio and are not upscaled.",
+                ),
             ],
             outputs=[
                 io.Conditioning.Output(display_name="positive"),
@@ -210,12 +251,30 @@ class BerniniPromptEnhancer(io.ComfyNode):
             category="conditioning/video_models",
             description=(
                 "Build the official task-aware Bernini prompt-enhancement instructions. "
-                "Connect llm_prompt to a generic LLM node, then parse its response."
+                "Connect system_prompt and user_prompt to an external LLM node, then parse its response."
             ),
             inputs=[
-                io.String.Input("prompt", multiline=True, default="", placeholder="Original Bernini prompt"),
-                io.Combo.Input("task_type", options=cls.TASK_TYPES, default="v2v"),
-                io.Int.Input("video_frames", default=3, min=1, max=8, advanced=True),
+                io.String.Input(
+                    "prompt",
+                    multiline=True,
+                    default="",
+                    placeholder="Original Bernini prompt",
+                    tooltip="Original user instruction or generation prompt. For Chinese input, the enhancer asks the external LLM to rewrite it in English.",
+                ),
+                io.Combo.Input(
+                    "task_type",
+                    options=cls.TASK_TYPES,
+                    default="v2v",
+                    tooltip="Bernini task type. Choose the mode that matches connected media and the intended generation or editing workflow.",
+                ),
+                io.Int.Input(
+                    "video_frames",
+                    default=3,
+                    min=1,
+                    max=8,
+                    advanced=True,
+                    tooltip="Number of source video frames described to the external vision LLM in prompt-enhancement tasks.",
+                ),
                 io.Image.Input(
                     "source_video",
                     optional=True,
@@ -292,9 +351,26 @@ class BerniniPromptResultParser(io.ComfyNode):
             category="conditioning/video_models",
             description="Parse the response from an external API node into a final Bernini prompt.",
             inputs=[
-                io.String.Input("api_response", multiline=True, default="", force_input=True),
-                io.String.Input("original_prompt", multiline=True, default="", advanced=True),
-                io.String.Input("json_mode", default="false", advanced=True),
+                io.String.Input(
+                    "api_response",
+                    multiline=True,
+                    default="",
+                    force_input=True,
+                    tooltip="Raw text returned by the external LLM node. JSON responses are supported when json_mode is true.",
+                ),
+                io.String.Input(
+                    "original_prompt",
+                    multiline=True,
+                    default="",
+                    advanced=True,
+                    tooltip="Fallback prompt returned when the external LLM response is empty.",
+                ),
+                io.String.Input(
+                    "json_mode",
+                    default="false",
+                    advanced=True,
+                    tooltip="Set to true when the external LLM is expected to return a JSON object containing rewritten_text.",
+                ),
             ],
             outputs=[
                 io.String.Output(display_name="enhanced_prompt"),

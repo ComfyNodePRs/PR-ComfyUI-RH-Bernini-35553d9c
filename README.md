@@ -7,6 +7,10 @@ ComfyUI-RH-Bernini is a standalone ComfyUI custom node pack for Bernini-style in
 
 This package is not a full standalone port of the official ByteDance Bernini inference pipeline. It is intended for ComfyUI-native Wan 2.2 workflows where model loading, text encoding, sampling, high/low-noise scheduling, and video output are handled by existing ComfyUI nodes.
 
+## Author
+
+This custom node package is authored and maintained by [flybirdxx](https://github.com/flybirdxx).
+
 ## Code Origin
 
 This code is forked and backported from [Comfy-Org/ComfyUI#14216](https://github.com/Comfy-Org/ComfyUI/pull/14216), which adds Bernini in-context conditioning support to ComfyUI. Runtime patch code in this package is derived from that PR so it can be used as a standalone custom node pack before the PR is available in the target ComfyUI runtime.
@@ -95,6 +99,7 @@ API-format examples are stored in `examples/`.
 
 ## Source And Related Links
 
+- Project author and maintainer: https://github.com/flybirdxx
 - Official ByteDance Bernini repository: https://github.com/bytedance/Bernini
 - Code fork and backport source, ComfyUI Bernini PR: https://github.com/Comfy-Org/ComfyUI/pull/14216
 - Kijai Bernini branch used by the PR: https://github.com/kijai/ComfyUI/tree/bernini
