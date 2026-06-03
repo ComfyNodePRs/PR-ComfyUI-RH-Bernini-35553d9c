@@ -10,7 +10,7 @@ maintainers = [{ name = "flybirdxx" }]
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/gluttony-10/ComfyUI-RH-Bernini"
+Repository = "https://github.com/RH-RunningHub/ComfyUI-RH-Bernini"
 Author = "https://github.com/flybirdxx"
 Upstream = "https://github.com/bytedance/Bernini"
 ComfyUI_PR = "https://github.com/Comfy-Org/ComfyUI/pull/14216"
